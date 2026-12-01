@@ -11,7 +11,7 @@
 - [LiteLLM Proxy 路由机制深度指南](litellm/litellm-proxy-routing-guide.md)
 - [GPT 推理模型跨供应商路由：encrypted_content 问题与 Hook 丢弃方案](litellm/gpt-encrypted-content-cross-provider.md)
   - [讲解版：为什么要在网关丢弃加密 reasoning](litellm/encrypted-reasoning-strip-explained.md)
-- [LiteLLM 服务端联网搜索：websearch_interception + AgentCore Gateway（Claude/GPT/Codex 实测 + 1.99.0 两处修复）](litellm/litellm-websearch-agentcore-gateway.md)
+- [LiteLLM 服务端联网搜索：websearch_interception + AgentCore Gateway（Claude/GPT/Codex 实测：工具名、global. 前缀、Responses 路由、Codex 重复参数四个坑）](litellm/litellm-websearch-agentcore-gateway.md)
 - [Claude Code 接入第三方模型：Anthropic Messages API 兼容生态](claude-code/anthropic-compatible-providers.md)
 - [拆开一个 Agent Sandbox：架构、场景和形态（含 Google ACE / AgentCore 映射）](agent-sandbox/agent-sandbox-architecture.md)
 - [AgentCore Web Search 实测：InvokeWebSearch API + Codex 通过 MCP 联网 + mcp-proxy-for-aws 原理](aws-agentcore/agentcore-web-search-api-and-codex-mcp.md)
