@@ -209,3 +209,5 @@ AgentCore Gateway /mcp ──IAM 鉴权──► Web Search Connector / Lambda /
 | 想要直接拿到整理好、带引用的答案 | 关注 2026-11-04 发布的 **Web Answer**（本次未测） |
 
 本次测试共约 20 次查询，费用约 $0.14。
+
+> 另一条路：在 LiteLLM 服务端拦截搜索，客户端不用配 MCP，见 [LiteLLM 服务端联网搜索](../litellm/litellm-websearch-agentcore-gateway.md)。
