@@ -12,6 +12,7 @@ LiteLLM 1.99.0 websearch_interception 修复 hook（Codex / Responses 场景）
   把它同时放进了 optional_params 和 kwargs，导致 aresponses() 重复传参。hook 的异常被吞掉后，
   litellm_web_search 调用会原样漏回客户端（Codex 显示 unsupported call: litellm_web_search）。
   这里在参数生成后，把 kwargs 中与 optional_params 重复的 key 删掉。
+  上游：issue BerriAI/litellm#38022，PR #41560 / #42307 修复，LiteLLM >= v1.104.0 不再需要本补丁。
 
 可选的兜底补丁（默认关闭）：给 global.openai.* 补 model_cost 条目
   首选做法是在 deployment 的 model_info 里声明 mode/supported_endpoints/use_openai_responses_path，

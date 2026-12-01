@@ -196,14 +196,29 @@ args = ["<key 文件路径>"]
 
 - **现象**：Codex 输出 `ERROR codex_core::tools::router: error=unsupported call: litellm_web_search`，接着说"搜索工具不可用"。LiteLLM 日志：
   `LiteLLM.AgenticHookError ... aresponses() got multiple values for keyword argument 'prompt_cache_key'`
-- **根因**：
-  1. Codex 的请求带了 `prompt_cache_key`。
-  2. `handler._build_responses_request_patch` 生成 follow-up 请求的参数时，把它同时放进了 `optional_params` 和 `kwargs`。
-  3. `aresponses(**optional_params, **kwargs)` 因此冲突报错。
-  4. hook 的异常被吞掉，原始的 tool_call 原样返回给了客户端。
+- **一句话结论**：这是 **LiteLLM 的 bug**，Codex 和 AgentCore 都没问题。官方 issue 是 [#38022](https://github.com/BerriAI/litellm/issues/38022)（v1.95.0 和 v1.96.2 均可复现），**从 v1.104.0 起修复**（2026-10-03 发布），v1.99.x 到 v1.103.x 都还有这个问题。
+- **原理**：拦截器替模型做完搜索后，要再发一次 follow-up 请求，把搜索结果交回模型。follow-up 的参数由两份字典拼成：
 
-  用 curl 或 Claude 测试时不带这个参数，所以碰不到这个问题。
-- **修复**：挂上 [`hooks/websearch_mantle_fixes.py`](hooks/websearch_mantle_fixes.py)。它在 follow-up 请求的参数生成后，把 kwargs 里和 optional_params 重复的 key 删掉。这个补丁只挂在 LiteLLM 上，Codex 端不用改。
+  ```python
+  litellm.aresponses(model=..., input=..., **optional_params, **kwargs)
+  ```
+
+  | 字典 | 来源 | 为什么会含 `prompt_cache_key` |
+  |---|---|---|
+  | `optional_params` | 用 `ResponsesAPIOptionalRequestParams` 白名单筛出的正式参数 | 白名单里本来就有这个字段 |
+  | `kwargs` | `dict(litellm_params)`，其余透传参数 | `GenericLiteLLMParams` 设置了 `extra="allow"`，请求字段原样照收 |
+
+  拼参数的两处代码是 websearch handler 的 `_build_responses_request_patch` 和框架层 `llm_http_handler._execute_responses_agentic_plan`。它们只从 kwargs 里去掉了 `litellm_logging_obj`、`acompletion` 等内部字段，**没有去掉已经出现在 optional_params 里的 key**。所以同一个 key 会传两次，Python 直接抛 `TypeError`。agentic hook 吞掉这个异常后，第一轮模型返回的 `litellm_web_search` 调用被原样发给客户端，Codex 不认识这个工具，就报 unsupported call。此时搜索其实已经成功，只是结果没有交回模型。
+- **为什么只有 Codex 中招**：Codex 每个请求都带 `prompt_cache_key`，用来固定 prompt cache 路由。curl 和 Claude 的测试请求不带这个字段，所以碰不到。
+- **不只 `prompt_cache_key` 会撞**：`ResponsesAPIOptionalRequestParams` 里有 8 个字段不在 `responses()` 的显式参数里，只能经 `**kwargs` 传入，因此都可能撞车：`prompt_cache_key`、`prompt_cache_retention`、`prompt_cache_options`、`max_tool_calls`、`context_management`、`stream_options`、`top_logprobs`、`partial_images`。这是在 v1.99.0 镜像里用 `inspect.signature` 对比 TypedDict 得出的。
+- **本地复现**：在 v1.99.0 镜像里用 mock 的 `aresponses` 直接调 `_execute_responses_agentic_plan`。patch 的 kwargs 带 `prompt_cache_key` 时抛同样的 TypeError，不带时正常。
+- **上游怎么修的**：
+  - PR [#41560](https://github.com/BerriAI/litellm/pull/41560)（2026-09-21 合并）：Responses follow-up 不再重复传参。PR 描述里举的例子正是 Codex 每次请求都带 `prompt_cache_key`。
+  - PR [#42307](https://github.com/BerriAI/litellm/pull/42307)（2026-09-22 合并）：新增 `litellm_core_utils/agentic_followup_kwargs.py::build_agentic_followup_kwargs`，Responses、Chat、Messages 三条 follow-up 路径都改由它拼参数。已作为请求参数传出的 key，以及 `model`、`input`、`messages`，都不会再出现在 kwargs 里。
+  - 用 `git tag --contains` 查过，这两个 commit 都不在 v1.99.0–v1.99.4 和 v1.103.0 里，最早包含它们的是 v1.104.0。
+- **同类问题**：官方之前修过好几次同类问题，都是哪里报错补哪里，比如 [#38828](https://github.com/BerriAI/litellm/issues/38828)（`aws_region_name` 重复）、[#26163](https://github.com/BerriAI/litellm/issues/26163) 和 [#24856](https://github.com/BerriAI/litellm/issues/24856)（Claude Code 的 `context_management`、`output_config` 重复）。直到 #42307 才统一收口。
+- **修复**：挂上 [`hooks/websearch_mantle_fixes.py`](hooks/websearch_mantle_fixes.py)。它在 follow-up 参数生成后，把 kwargs 里和 optional_params 重复的 key 删掉，思路和官方 #42307 一致，只是官方做在框架层。补丁只挂在 LiteLLM 上，Codex 端不用改。
+- **适用边界**：LiteLLM < v1.104.0 必须挂这个补丁；升到 ≥ v1.104.0 后可以删掉，删之前要用 Codex 复测一次 web search。
 - **排查提示**：客户端只要看到 `litellm_web_search` 这个名字，就说明拦截失败了。去 LiteLLM 日志里 grep `AgenticHookError`。
 
 ## 代价与适用边界
@@ -212,7 +227,7 @@ args = ["<key 文件路径>"]
 - **延迟**：比不搜索多 2–4 秒（实测单轮 2.7–4.1 秒）。
 - **流式**：拦截器会先按非流式处理完，再伪装成流式返回，所以客户端要等搜索和 follow-up 都完成后才开始出字。
 - **配额**：InvokeWebSearch 默认 10 TPS。所有用户共用一个 LiteLLM 出口，人多时可能需要申请提额。
-- **版本**：坑 2 的环境变量和坑 4 的补丁都依赖 1.99.0 的内部行为。升级 LiteLLM 后要复测 GPT 和 Codex 场景，上游修好之后可以删掉。
+- **版本**：坑 2 的环境变量依赖 1.99.0 的内部行为。坑 4 的补丁在 v1.104.0 起不再需要（上游 #41560/#42307 已修复）。升级 LiteLLM 后要复测 GPT 和 Codex 场景。
 - **Chat Completions 客户端**：只能用名为 `litellm_web_search` 的 function 工具，不支持 OpenAI 原生的 `web_search_options`。
 
 ## 验证清单
