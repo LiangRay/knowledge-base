@@ -4,6 +4,7 @@
 
 ## 目录
 
+- [Amazon Alexa 讲解版：是什么、怎么工作、智能家居客户如何接入（含云到云 Smart Home Skill 参考架构图）](smart-home/alexa/alexa-smart-home-explained.md)
 - [g6e.24xlarge（4× L40S）NCCL AllReduce 实测与调优](gpu-scheduling/g6e-nccl-allreduce-benchmark.md)
 - [GPU 集群性能测试清单（七层框架 + 可运行命令）](gpu-scheduling/gpu-cluster-benchmark-checklist.md)
 - [论文笔记：Expert Coupling in MoE Pretraining（相关性专家摆放 + Token Shuffling 降低 EP All-to-All）](gpu-scheduling/moe-expert-coupling-a2a-paper-notes.md)
