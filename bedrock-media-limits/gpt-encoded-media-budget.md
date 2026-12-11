@@ -137,9 +137,24 @@ Codex 会把这个 400 归类为 `other`，**不会触发 compaction（上下文
 
 ## 6. 适用边界 / 还没验证的部分
 
-- ✅ 已验证：`gpt-6.1`、Runtime Responses 接口、JPEG 和 PNG 图片。
+### Claude 对照实测（同一组噪声 JPEG，走 Converse）
+
+| 模型 | 图片 | 按公式估算 | 结果 |
+|---|---|---|---|
+| gpt-6.1（Converse） | 3×2270² | 59.0 MiB | ✅ OK |
+| gpt-6.1（Converse） | 3×2290² | 60.0 MiB | ❌ `The provided request is not valid`（**阈值与 Responses 接口完全一致**） |
+| Claude Sonnet 5.5 | 3×2290² | 60.0 MiB | ✅ OK（14,306 tokens） |
+| Claude Opus 5.5 | 6×2290² | 120 MiB | ✅ OK（28,598 tokens） |
+| Claude Sonnet 5.5 | 10×2400² | 220 MiB | ✅ OK（47,654 tokens） |
+| Claude Sonnet 5.5 | 13×2400²（文件 28.9 MiB） | 286 MiB | ❌ `Input is too long for requested model.`（**请求体大小限制**，不是媒体额度） |
+
+结论：
+- **60 MiB 是 GPT 这一侧的限制**：换成 Converse 接口，阈值完全不变，只是报错变得笼统。
+- **Claude 没有这项额度**：先撞上的是请求体大小限制，看上传的文件字节数，跟像素无关。
+
+- ✅ 已验证：`gpt-6.1`（Responses + Converse）、Claude Sonnet 5.5 / Opus 5.5（Converse）、JPEG 和 PNG 图片。
 - ❓ 还没验证：
-  - Claude、gpt-6.2 是否有同样的额度；
+  - gpt-6.2 是否有同样的额度；
   - PDF（`input_file`）是否也计入这项额度；
   - 两种文案（带不带 `remaining`）分别在什么条件下出现。
 - ❓ "解码后无损重新编码，再按 base64 计量"是根据数据**反推出来的**，官方没有确认。60 MiB 这个数字与 issue 中的报错文案一致，可信度比较高。
