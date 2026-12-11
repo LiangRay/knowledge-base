@@ -83,7 +83,7 @@ Codex 会把这个 400 归类为 `other`，**不会触发 compaction（上下文
 | **媒体额度** | 处理后约 **60 MiB** | `media inputs exceed the ... encoded media budget` | 本文主角 |
 | 请求体总大小 | 约 **32 MB**（31.40 通过 / 32.02 失败） | `Input is too long.` | 图片和文本合计；拆成多轮对话也一样算 |
 | 单张图片 | 约 18.5–20 MB | `Malformed input request...` | |
-| 图片张数 | ≤ **100** | `Request contains 120 image inputs but this model supports at most 100.` | |
+| 图片张数 | ≤ **100**（256² 小图实测：100 张 OK，101 张失败；把 110 张拆到 11 轮对话里也算总数，同样失败） | `Request contains 110 image inputs but this model supports at most 100.` | Converse 通道报 `The provided request is not valid` |
 | 上下文长度 | 100 张 4000² 图约 120 万 tokens | `context_length_exceeded` | 服务端会先缩图：4000² 和 8000² 都约 12k tokens/张 |
 
 各通道的差异：
