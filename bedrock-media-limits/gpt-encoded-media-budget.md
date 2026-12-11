@@ -81,7 +81,7 @@ Codex 会把这个 400 归类为 `other`，**不会触发 compaction（上下文
 | 限制 | 阈值（实测） | 报错 | 说明 |
 |---|---|---|---|
 | **媒体额度** | 处理后约 **60 MiB** | `media inputs exceed the ... encoded media budget` | 本文主角 |
-| 请求体总大小 | 约 **32 MB**（31.40 通过 / 32.02 失败） | `Input is too long.` | 图片和文本合计；拆成多轮对话也一样算 |
+| 请求体总大小 | **32,000,000 字节**（十进制 32 MB，不是 32 MiB）；100 张小图实测 31.87 MB 通过 / 32.10 MB 失败，详见 [§3.1](#31-请求体-32-mb-上限的测试过程) | `Input is too long.` | 算的是整个 JSON（base64 后），图片文本合计；拆成多轮对话也一样算 |
 | 单张图片 | 约 18.5–20 MB | `Malformed input request...` | |
 | 图片张数 | ≤ **100**（256² 小图实测：100 张 OK，101 张失败；把 110 张拆到 11 轮对话里也算总数，同样失败） | `Request contains 110 image inputs but this model supports at most 100.` | Converse 通道报 `The provided request is not valid` |
 | 上下文长度 | 100 张 4000² 图约 120 万 tokens | `context_length_exceeded` | 服务端会先缩图：4000² 和 8000² 都约 12k tokens/张 |
@@ -92,10 +92,91 @@ Codex 会把这个 400 归类为 `other`，**不会触发 compaction（上下文
 |---|---|
 | Runtime `/openai/v1/responses` | 报错最清楚（上表就是在这个通道测的） |
 | Runtime Converse | 报错笼统，只说 `The provided request is not valid`；`inputTokens` 一直显示 2，没参考价值 |
-| bedrock-mantle（`openai.gpt-6.1-sol`） | 更严：18.5 MB 就报 `request_too_large`；data URL 形式的图片有反序列化问题 |
+| bedrock-mantle（`/v1/responses`） | 更严：18.5 MB 就报 `request_too_large`；data URL 形式的图片有反序列化问题。2026-12 复测时 mantle 的模型列表里**已经没有 gpt-6.1**（返回 `model ... does not exist`），列表里的 `openai.gpt-5.4` / `openai.gpt-6-astra` 都返回 `does not support the '/v1/responses' API`，**这个通道目前测不了图片限制** |
 | LiteLLM（转发到 Runtime） | 媒体额度的报错原样返回，类型是 `BadRequestError`；但 `Input is too long.` 会被识别成 `ContextWindowExceededError`，**可能误触发 `context_window_fallbacks`** |
 
 作为对比，Converse API 文档里写的 Claude 限制是：最多 20 张图，每张 ≤3.75 MB、≤8000×8000 px；最多 5 个文档，每个 ≤4.5 MB。
+
+### 3.1 请求体 32 MB 上限的测试过程
+
+**要回答的问题**：小图场景下，请求体上限是不是 32M？按 MB（10⁶）还是 MiB（2²⁰）算？
+
+**测试设计**
+
+| 项 | 取值 | 为什么这样选 |
+|---|---|---|
+| 接口 | Runtime `/openai/v1/responses`，SigV4 签名 | 报错最清楚，绕开网关干扰 |
+| 模型 | `global.openai.gpt-6.1-sol`（us-west-2） | |
+| 张数 | 固定 100 张 | 贴着张数上限，避免先撞张数限制 |
+| 图片 | 随机噪声 PNG（`png.py`，zlib level 1） | 不可压缩，文件大小 ≈ 宽×高×3，**改边长就能精确控制请求体** |
+| 变量 | 只改每张图的边长 | 单变量二分 |
+| 媒体额度 | 100×283² 处理后约 30 MiB | **离 60 MiB 额度很远**，可以排除干扰 |
+
+**过程**
+
+1. 先粗扫：256 / 270 / 280 / 284 / 288 / 295，找到 280 通过、284 失败。
+2. 再细扫：281 / 282 / 283，锁定边界在 282 和 283 之间。
+
+**结果**
+
+| 每张边长 | 请求体 | 结果 |
+|---|---|---|
+| 256² | 26.27 MB（25.05 MiB） | ✅ 11.7 s，7,716 tokens |
+| 270² | 29.22 MB | ✅ 9,816 tokens |
+| 280² | 31.42 MB | ✅ |
+| 281² | 31.65 MB | ✅ |
+| **282²** | **31.87 MB（30.40 MiB）** | ✅ **最后一个通过** |
+| **283²** | **32.10 MB（30.61 MiB）** | ❌ `Input is too long.`，0.5 s |
+| 284² / 288² / 295² | 32.33 / 33.24 / 34.88 MB | ❌ 同上，0.4 s |
+
+**结论**
+
+1. 上限是 **32,000,000 字节**。如果按 32 MiB 算，应该到 33.55 MB 才失败，但实测 32.10 MB 就失败了，所以按十进制算。这和更早大图测试的边界（31.40 通过 / 32.02 失败）一致。
+2. 计量对象是**整个 JSON 请求体**。图片 base64 编码后会膨胀约 4/3，所以**原始图片文件合计约 24 MB**就到顶了。
+3. 失败的请求 0.4 秒就被拒，通过的需要 11–13 秒。说明这是**前置的大小检查**，被拒的请求不进模型（推测也不计 token，账单还没核对）。
+4. 报错文案 `Input is too long.` 和“上下文超长”很像。LiteLLM 会把它识别成 `ContextWindowExceededError`，**可能误触发 `context_window_fallbacks`**。排查时要和真正的 `context_length_exceeded` 区分开。
+5. 另外，256² 到 270² 时 token 从 7,716 跳到 9,816，之后稳定不变。说明小图会按固定档位计算 token，不是按像素线性增长（推测）。
+
+**三道限制谁先触发**
+
+| 场景 | 先撞到的限制 |
+|---|---|
+| 小图（单张原始文件 < 约 240 KB） | **张数 100** |
+| 中图、文件大但像素不多（如高质量 JPEG） | **请求体 32 MB** |
+| 大图 / 高分辨率截图 | **媒体额度 60 MiB** |
+
+> 用噪声图测出的是最坏情况。真实截图压缩率高得多，同样的像素下文件更小，离 32 MB 更远。
+
+复现：
+
+```bash
+cd bedrock-media-limits/scripts
+python3 body_limit.py 100 282   # 预期 OK（约 31.87 MB）
+python3 body_limit.py 100 283   # 预期 400 Input is too long.（约 32.10 MB）
+```
+
+每次通过的请求约 1 万输入 tokens，失败的请求推测不计费。一轮完整二分约 9 次请求，约 6 万 tokens。
+
+### 3.2 图片张数 100 上限的测试过程
+
+**要回答的问题**：一次能不能发 110 张小图？拆到多轮对话里能不能绕过？
+
+**测试设计**：用 256² 噪声 JPEG（ffmpeg 生成，`-q:v 20`，每张 26.8 KB）。100 张的请求体约 3.6 MB，**远低于 32 MB 和 60 MiB**，只测张数。
+
+| # | 请求方式 | 结果 |
+|---|---|---|
+| 1 | Responses，单轮 100 张 | ✅ 5.4 s，7,712 tokens |
+| 2 | Responses，单轮 101 张 | ❌ `Request contains 101 image inputs but this model supports at most 100.` |
+| 3 | Responses，单轮 110 张 | ❌ 同上（显示 110），0.4 s 返回 |
+| 4 | Responses，110 张拆成 11 轮 user 消息，每轮 10 张 | ❌ 同上，**历史消息里的图片也算总数** |
+| 5 | Responses，100 张拆成 10 轮 | ✅ 7,853 tokens |
+| 6 | Converse，100 张 / 110 张 | ✅ / ❌ `The provided request is not valid` |
+| 7 | bedrock-mantle `/v1/responses` | 测不了：没有 gpt-6.1，可用的 GPT 都不支持 `/v1/responses`（见上表） |
+
+**结论**：上限 100 张，**按整个请求里的总张数算**，换接口、拆成多轮都绕不过去。110 张的处理办法：
+- 拆成两个请求（100+10 或 55+55），再汇总结果；
+- 拼图（如 4×4 拼成一张）；
+- 多轮对话里只保留最近几张图。
 
 ---
 
