@@ -19,6 +19,7 @@
 - [拆开一个 Agent Sandbox：架构、场景和形态（含 Google ACE / AgentCore 映射）](agent-sandbox/agent-sandbox-architecture.md)
 - [讲解版：AgentCore 怎么收费、怎么选——microVM / Instances / harness（按实际 CPU 计费、5% 盈亏点、托管 Agent 循环、客服/RL/常驻编码三场景算账）](aws-agentcore/agentcore-runtime-harness-billing-explained.md)
 - [AgentCore Web Search 实测：InvokeWebSearch API + Codex 通过 MCP 联网 + mcp-proxy-for-aws 原理](aws-agentcore/agentcore-web-search-api-and-codex-mcp.md)
+- [Pipecat 语音 Agent 部署到 AgentCore Runtime：WebSocket / WebRTC+TURN（KVS）/ Daily 托管 / 电话 四种传输对比（Part 1 讲解版）](aws-agentcore/pipecat-voice-agent-transports-on-agentcore.md)
 - [S3 视频在线播放：手动配置手册（公开桶 + 格式兼容性实测 + CloudFront OAC 建议）](s3-video/s3-public-video-manual-setup.md)
 - [拉专线到 AWS：Direct Connect 专用连接 + 机房交叉连接全流程（LOA-CFA 解读、工单核对、排障）](direct-connect/dx-dedicated-connection-cross-connect-guide.md)
 - [智驾专利解读：整车平台与车队运营（Waymo Gen 6 × 小鹏 BEV+Transformer 端到端）](autonomous-driving/patent-review-vehicle-platform-and-fleet-ops.md)
