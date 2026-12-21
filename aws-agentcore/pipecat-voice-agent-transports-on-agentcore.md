@@ -207,6 +207,10 @@ ICE_SERVER_URLS=stun:stun.cloudflare.com,turn:turn.cloudflare.com:53,turn:turn.c
 - WebRTC 媒体流量会经过 NAT Gateway，产生 **NAT 数据处理费**（约 $0.045/GB，us-east-1）。语音带宽很小（Opus 约 32–64 kbps，一路一小时约 15–30 MB），量大时才需要算。
 - 对国内客户来说，Cloudflare 或 Daily 的全球 TURN 节点在大陆的可达性和延迟需要实测。KVS 在中国区（cn-north-1/cn-northwest-1）是否支持 WebRTC TURN，以及 AgentCore 是否在中国区上线，都要**单独确认**。
 
+### 8.5 实测补充
+
+- WebRTC + KVS 方案已在 us-west-2 用 Nova Sonic 跑通，过程和踩坑见 [实测记录](pipecat-webrtc-kvs-agentcore-hands-on.md)。实测结论：PUBLIC 模式拿不到 relay 候选，必须用 VPC 模式经 NAT 出网；已有的 VPCE 私有 DNS 会改变 Bedrock 的访问路径；自写客户端需要发送 RTVI client-ready。
+
 ---
 
 ## 参考
