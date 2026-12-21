@@ -82,6 +82,17 @@ pipeline = Pipeline([transport.input(), user_aggregator, llm, transport.output()
 
 ### 2.2 部署命令
 
+示例代码在 Pipecat 官方示例仓库：https://github.com/pipecat-ai/pipecat-examples/tree/main/deployment/aws-agentcore-webrtc-kvs
+
+整个仓库比较大，可以只拉这一个目录：
+
+```bash
+git clone --depth 1 --filter=blob:none --sparse https://github.com/pipecat-ai/pipecat-examples.git
+cd pipecat-examples
+git sparse-checkout set deployment/aws-agentcore-webrtc-kvs
+# 先按 §2.1 改好依赖和代码，再执行下面的部署步骤
+```
+
 ```bash
 cd deployment/aws-agentcore-webrtc-kvs
 unset VIRTUAL_ENV; export AWS_REGION=us-west-2 AWS_DEFAULT_REGION=us-west-2
