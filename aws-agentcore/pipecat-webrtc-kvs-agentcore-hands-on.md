@@ -42,6 +42,59 @@
 
 > 类比：Runtime 就像一间没有门牌号的会议室，外面的人打不进来。TURN 是公网上的一个「转接台」：会议室先主动打给转接台占一个分机号（relay 候选），客户端再拨这个分机。PUBLIC 模式相当于会议室连往外打电话（出站 UDP）都被禁了。
 
+### 1.1 本地 7860（server.py）做什么
+
+**一句话**：`server/server.py` 是一个 FastAPI 小服务，只做两件事：**替客户端向 KVS 领一份 TURN 账号**，以及**把 SDP 转交给 AgentCore Runtime**。音频不经过它。
+
+| 接口 | 做什么 | 调用的后端 |
+|---|---|---|
+| `POST /start` | 分配 sessionId；调用 `get_kvs_ice_servers()` 领取 TURN 地址和临时用户名、密码 | KVS |
+| `POST /sessions/{id}/api/offer` | 把客户端的 SDP offer 转交给 Agent，再把 Agent 的 answer 带回 | `bedrock-agentcore:InvokeAgentRuntime` |
+| `PATCH /sessions/{id}/api/offer` | 把补发的 ICE candidate（trickle）转交给 Agent | `InvokeAgentRuntime` |
+
+`get_kvs_ice_servers()` 和 KVS 的交互分 3 步：
+
+1. `kinesisvideo.describe_signaling_channel`：拿到信令通道的 ARN；通道不存在时调用 `create_signaling_channel` 新建。
+2. `kinesisvideo.get_signaling_channel_endpoint(Protocols=["HTTPS"])`：查出这个通道的 HTTPS 接入点地址。
+3. 用这个地址创建 `kinesis-video-signaling` 客户端，调用 `get_ice_server_config(Service="TURN")`，返回几个 TURN 地址和一组临时用户名、密码，有效期几分钟。
+
+几点说明：
+
+- **KVS 信令通道在这里只是个「凭证壳」**。KVS 有自己的一套 WebRTC 信令协议（Master/Viewer 模式，基于 WebSocket），这个示例完全没用。之所以要建通道，只是因为 `GetIceServerConfig` 必须传一个通道 ARN。
+- **两端各领各的 TURN 账号**。7860 为客户端领一份，Runtime 里的 `pipecat-agent.py` 自己再领一份，所以 Runtime 的执行角色也需要 KVS 权限。坑 1 卡在 Agent 这一侧：它领到了账号，但连不上 TURN。
+- **7860 调用 KVS 和 Runtime 时用的是服务端的 IAM 身份**，客户端拿到的只有临时 TURN 账号和 SDP answer，不接触 AWS 凭证。生产环境里，这一层就是普通的业务后端（可以跑在 Lambda、ECS 或已有服务上），鉴权和限流也放在这里做。
+
+> 类比：7860 像前台接待。前台先去 KVS 领一张临时门禁卡（TURN 账号）交给客户，再把客户的名片（SDP offer）递进会议室（Runtime），把会议室回的名片（answer）带出来。之后双方在转接台（TURN）上直接通话，前台不再参与。
+
+### 1.2 「转交 SDP」就是在交换信令
+
+在 WebRTC 里，「信令」指的是正式传媒体之前，双方要先互相告知的信息：
+
+| 信令内容 | 作用 | 本方案走哪个接口 |
+|---|---|---|
+| **SDP offer / answer** | 协商编码（如 Opus）、媒体路数（音频、视频、DataChannel）、DTLS 加密指纹、ICE 用户名和密码 | `POST /sessions/{id}/api/offer` |
+| **ICE candidate** | 告诉对方「可以在这些地址找到我」，类型有 host、srflx（STUN 探测到的公网地址）、relay（TURN 分配的地址） | 写在 SDP 里一次带上，或用 `PATCH` 补发（trickle） |
+| 会话控制 | 开始、结束，以及区分不同会话 | `POST /start` 分配 sessionId |
+
+**为什么要自己转交？** WebRTC 标准只规定了信令的内容格式（SDP），**没规定用什么通道传**，各家做法不同：
+
+- 自建方案常用 WebSocket；
+- KVS 自带一套信令（Master/Viewer）；
+- Daily 用自家的 API；
+- 这个示例用的是 **HTTP → 7860 → InvokeAgentRuntime（HTTPS）**，因为 AgentCore Runtime 对外只有 `InvokeAgentRuntime` 这一个入口，信令只能借这条路走。
+
+两个容易混淆的点：
+
+1. **领 TURN 账号不算信令**，它属于 ICE 配置（相当于先拿到转接台的密码）。只是通常放在信令开始前一起做，这里放在 `/start` 里。
+2. **本次测试没有用到 trickle**。aiortc 会先把所有 candidate 收集完，再生成 SDP，所以一次 offer/answer 往返就够了，Agent 回的 answer 里直接带有 `typ relay`。浏览器默认用 trickle：边收集边用 PATCH 补发，连接建得更快。
+
+**一句话区分**：
+
+| | 职责 | 协议 | 路径 |
+|---|---|---|---|
+| 信令 | 约定**怎么通话** | HTTP | 经过 7860 → Runtime |
+| 媒体 | **真正通话** | UDP | 经过 TURN，不经过 7860 |
+
 ---
 
 ## 2. 部署步骤（含对示例的修改）
