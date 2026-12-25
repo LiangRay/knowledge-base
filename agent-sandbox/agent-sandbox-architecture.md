@@ -198,6 +198,8 @@
 
 ## 参考
 
+- 延伸阅读：[AgentENV：用对象存储重构 Agent 执行环境（状态弹性、超售、AWS 映射）](agentenv-state-elasticity.md)
+
 - 原文：https://mp.weixin.qq.com/s/7BZrJo6ozp2KuOO6sy2fCg
 - Christian Posta,《Not All Agent Sandboxes Are Created Equally》
 - 文中提及：OpenSandbox、Perplexity SPACE、K8s SIG Agent Sandbox、AIO Sandbox、阿里云 Agent Sandbox、edvabe、E2B、Firecracker snapshot 文档
