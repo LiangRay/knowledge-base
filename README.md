@@ -9,6 +9,7 @@
 - [g6e.24xlarge（4× L40S）NCCL AllReduce 实测与调优](gpu-scheduling/g6e-nccl-allreduce-benchmark.md)
 - [GPU 集群性能测试清单（七层框架 + 可运行命令）](gpu-scheduling/gpu-cluster-benchmark-checklist.md)
 - [论文笔记：Expert Coupling in MoE Pretraining（相关性专家摆放 + Token Shuffling 降低 EP All-to-All）](gpu-scheduling/moe-expert-coupling-a2a-paper-notes.md)
+- [讲解版：AWS g7e.48xlarge 架构 vs RTX PRO Server 裸金属（同为 8×RTX PRO 6000：4 switch×2 GPU 同形，每 GPU 400G vs 200G、BF3 vs Nitro、P2P 分级、选型 + 拓扑图/drawio）](gpu-scheduling/g7e-architecture-vs-rtxpro-server.md)
 - [g7e PD 分离测试方案（同机 1P1D → 跨机 EFA/GDR/NIXL）+ 一键脚本](gpu-scheduling/g7e-pd-disagg-test/README.md)
 - [LiteLLM Proxy 路由机制深度指南](litellm/litellm-proxy-routing-guide.md)
 - [GPT 推理模型跨供应商路由：encrypted_content 问题与 Hook 丢弃方案](litellm/gpt-encrypted-content-cross-provider.md)
